@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="coverGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d99446" />
+      <stop offset="100%" stop-color="#9e5a1d" />
+    </linearGradient>
+    <linearGradient id="leftPage" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fbf7ef" />
+      <stop offset="85%" stop-color="#f3eadb" />
+      <stop offset="100%" stop-color="#dfd2bc" />
+    </linearGradient>
+    <linearGradient id="rightPage" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d8cab2" />
+      <stop offset="18%" stop-color="#f7f0e3" />
+      <stop offset="100%" stop-color="#fdfaf4" />
+    </linearGradient>
+    <linearGradient id="curlPage" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#eadbc2" />
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <g filter="url(#softShadow)">
+    
+    <rect x="44" y="96" width="424" height="332" rx="34" fill="url(#coverGrad)" />
+
+    
+    <path d="M74 126 C74 114 84 106 96 106 L236 106 C248 106 256 116 256 128 L256 394 C246 384 232 380 216 380 L96 380 C84 380 74 370 74 358 Z" fill="url(#leftPage)" />
+
+    
+    <path d="M438 126 C438 114 428 106 416 106 L276 106 C264 106 256 116 256 128 L256 394 C266 384 280 380 296 380 L416 380 C428 380 438 370 438 358 Z" fill="url(#rightPage)" />
+
+    
+    <path d="M256 128 C256 114 268 102 284 96 L386 78 C398 76 408 85 408 98 L408 338 C408 350 399 359 387 361 L284 378 C268 381 256 388 256 394 Z" fill="url(#curlPage)" />
+
+    
+    <g fill="#c9baa2" opacity="0.75">
+      <rect x="108" y="160" width="112" height="10" rx="5" />
+      <rect x="108" y="192" width="98" height="10" rx="5" />
+      <rect x="108" y="224" width="116" height="10" rx="5" />
+      <rect x="108" y="256" width="84" height="10" rx="5" />
+    </g>
+
+    
+    <path d="M326 88 L362 82 L362 214 L344 196 L326 214 Z" fill="#c94a38" />
+
+    
+    <rect x="254" y="122" width="4" height="272" fill="#8b6b48" opacity="0.35" />
+  </g>
+</svg>

@@ -1,0 +1,17 @@
+{
+  "name": "FolioFlip EPUB Reader",
+  "short_name": "FolioFlip",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#181613",
+  "theme_color": "#181613",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+:root {
+  --bg: #161412;
+  --panel: rgba(28, 25, 22, 0.92);
+  --surface: #26221e;
+  --surface-hover: #332e29;
+  --paper: #f6f1e7;
+  --ink: #221e19;
+  --muted: #a8a096;
+  --border: rgba(255, 255, 255, 0.1);
+  --accent: #d49448;
+  --font-size: 19px;
+  --line-height: 1.62;
+  --reading-font: Georgia, "Times New Roman", serif;
+}
+
+[data-theme="sepia"] {
+  --bg: #231b14;
+  --panel: rgba(42, 32, 24, 0.94);
+  --surface: #382a1f;
+  --surface-hover: #473628;
+  --paper: #efe2c8;
+  --ink: #362719;
+  --muted: #bfa98e;
+  --border: rgba(255, 232, 198, 0.12);
+}
+
+[data-theme="slate"] {
+  --bg: #161920;
+  --panel: rgba(26, 30, 38, 0.94);
+  --surface: #252b37;
+  --surface-hover: #313949;
+  --paper: #262c36;
+  --ink: #dde3ec;
+  --muted: #93a0b4;
+  --border: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="dark"] {
+  --bg: #0b0c0f;
+  --panel: rgba(17, 19, 24, 0.95);
+  --surface: #1b1e26;
+  --surface-hover: #262b36;
+  --paper: #15181f;
+  --ink: #e2e6ee;
+  --muted: #8b93a6;
+  --border: rgba(255, 255, 255, 0.08);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: #f3f4f6;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: background 0.25s ease;
+}
+
+body.drag-over::after {
+  content: "Drop .epub file to open";
+  position: fixed;
+  inset: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(18, 16, 14, 0.85);
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #fff;
+  z-index: 100;
+  pointer-events: none;
+}
