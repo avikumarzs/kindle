@@ -26,11 +26,22 @@ export default class S3CompatibleDriver extends StorageDriver {
       endpoint,
       region,
       forcePathStyle: true,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId,
         secretAccessKey,
       },
     });
+  }
+
+  async uploadBuffer(key, body, contentType = 'application/epub+zip') {
+    return this.client.send(new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }));
   }
 
   getSignedUploadUrl(key, contentType, expiresIn = 3600) {

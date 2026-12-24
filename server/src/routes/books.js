@@ -1,10 +1,15 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import auth from '../middleware/auth.js';
 import Book from '../models/Book.js';
 import Series from '../models/Series.js';
 
 const contentHashPattern = /^[a-f\d]{64}$/i;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 200 * 1024 * 1024 }, // 200 MB
+});
 
 function handleBookError(error, response, next) {
   if (error.name === 'ValidationError' || error.name === 'CastError') {
@@ -22,6 +27,11 @@ function getStorageDriverOrRespond(getStorageDriver, response) {
     response.status(503).json({ error: 'Object storage is unavailable.' });
     return null;
   }
+}
+
+function isMissingObjectError(error) {
+  const code = error?.name || error?.Code || error?.code;
+  return code === 'NoSuchKey' || code === 'NotFound' || error?.$metadata?.httpStatusCode === 404;
 }
 
 async function findOrCreatePendingBook(userId, contentHash, fields) {
@@ -71,6 +81,112 @@ export default function createBooksRouter({ getStorageDriver }) {
     try {
       const books = await Book.find({ userId: request.userId }).sort({ updatedAt: -1 });
       return response.json(books);
+    } catch (error) {
+      return handleBookError(error, response, next);
+    }
+  });
+
+  router.post('/upload', upload.single('file'), async (request, response, next) => {
+    const file = request.file;
+    const {
+      contentHash: submittedHash,
+      title,
+      author,
+      seriesId: submittedSeriesId,
+      volumeNumber: submittedVolumeNumber,
+    } = request.body ?? {};
+
+    if (!file) {
+      return response.status(400).json({ error: 'An EPUB file is required.' });
+    }
+
+    if (typeof submittedHash !== 'string' || !contentHashPattern.test(submittedHash)) {
+      return response.status(400).json({ error: 'contentHash must be a 64-character SHA-256 hex string.' });
+    }
+
+    const contentHash = submittedHash.toLowerCase();
+
+    try {
+      const readyBook = await Book.findOne({
+        userId: request.userId,
+        contentHash,
+        uploadStatus: 'ready',
+      });
+      if (readyBook) {
+        return response.json({ deduplicated: true, book: readyBook });
+      }
+
+      const resolvedTitle = typeof title === 'string' && title.trim()
+        ? title.trim()
+        : file.originalname.replace(/\.epub$/i, '');
+      const resolvedAuthor = typeof author === 'string' && author.trim()
+        ? author.trim()
+        : 'Unknown';
+
+      const seriesId = submittedSeriesId || null;
+      if (seriesId !== null) {
+        if (!mongoose.isValidObjectId(seriesId)) {
+          return response.status(400).json({ error: 'seriesId must be a valid ID.' });
+        }
+
+        const seriesExists = await Series.exists({ _id: seriesId, userId: request.userId });
+        if (!seriesExists) {
+          return response.status(404).json({ error: 'Series not found.' });
+        }
+      }
+
+      const parsedVolume = submittedVolumeNumber !== undefined && submittedVolumeNumber !== ''
+        ? Number(submittedVolumeNumber)
+        : null;
+      if (parsedVolume !== null && !Number.isFinite(parsedVolume)) {
+        return response.status(400).json({ error: 'volumeNumber must be a valid number.' });
+      }
+
+      const storageDriver = getStorageDriverOrRespond(getStorageDriver, response);
+      if (!storageDriver) {
+        return;
+      }
+
+      const storageKey = `users/${request.userId}/books/${contentHash}.epub`;
+      const book = await findOrCreatePendingBook(request.userId, contentHash, {
+        title: resolvedTitle,
+        author: resolvedAuthor,
+        fileSizeBytes: file.size,
+        seriesId,
+        volumeNumber: parsedVolume,
+        storageKey,
+        uploadStatus: 'pending',
+      });
+
+      if (!book) {
+        return response.status(404).json({ error: 'Book not found.' });
+      }
+
+      if (book.uploadStatus === 'ready') {
+        return response.json({ deduplicated: true, book });
+      }
+
+      if (typeof storageDriver.uploadBuffer === 'function') {
+        await storageDriver.uploadBuffer(storageKey, file.buffer, 'application/epub+zip');
+      } else {
+        const uploadUrl = await storageDriver.getSignedUploadUrl(storageKey, 'application/epub+zip');
+        const putResponse = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/epub+zip' },
+          body: file.buffer,
+        });
+        if (!putResponse.ok) {
+          throw new Error(`Object storage upload failed with status ${putResponse.status}.`);
+        }
+      }
+
+      const ready = await Book.findOneAndUpdate(
+        { _id: book._id, userId: request.userId },
+        { $set: { uploadStatus: 'ready' } },
+        { new: true, runValidators: true },
+      );
+
+      return response.status(201).json({ deduplicated: false, book: ready || book });
     } catch (error) {
       return handleBookError(error, response, next);
     }
@@ -200,6 +316,39 @@ export default function createBooksRouter({ getStorageDriver }) {
 
       const downloadUrl = await storageDriver.getSignedDownloadUrl(book.storageKey);
       return response.json({ downloadUrl });
+    } catch (error) {
+      return handleBookError(error, response, next);
+    }
+  });
+
+  router.delete('/:id', async (request, response, next) => {
+    if (!mongoose.isValidObjectId(request.params.id)) {
+      return response.status(400).json({ error: 'Invalid book ID.' });
+    }
+
+    try {
+      const book = await Book.findOne({ _id: request.params.id, userId: request.userId });
+      if (!book) {
+        return response.status(404).json({ error: 'Book not found.' });
+      }
+
+      if (book.storageKey) {
+        const storageDriver = getStorageDriverOrRespond(getStorageDriver, response);
+        if (!storageDriver) {
+          return;
+        }
+
+        try {
+          await storageDriver.deleteObject(book.storageKey);
+        } catch (error) {
+          if (!isMissingObjectError(error)) {
+            throw error;
+          }
+        }
+      }
+
+      await Book.deleteOne({ _id: book._id, userId: request.userId });
+      return response.json({ deleted: true, id: book._id });
     } catch (error) {
       return handleBookError(error, response, next);
     }

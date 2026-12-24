@@ -15,10 +15,12 @@ export default function Auth({ onAuth }) {
     setLoading(true);
 
     try {
+      const trimmedEmail = email.trim();
+      const trimmedName = name.trim();
       const path = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
       const body = mode === 'login'
-        ? { email, password }
-        : { name, email, password };
+        ? { email: trimmedEmail, password }
+        : { displayName: trimmedName, email: trimmedEmail, password };
 
       const data = await apiFetch(path, {
         method: 'POST',
@@ -26,7 +28,7 @@ export default function Auth({ onAuth }) {
       });
 
       setToken(data.token);
-      onAuth(data.user || { email });
+      onAuth(data.user || { email: trimmedEmail });
     } catch (err) {
       setError(err.message);
     } finally {

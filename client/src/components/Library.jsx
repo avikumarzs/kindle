@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, getToken } from '../api';
 import { setCachedEpub } from '../cache';
 import { sha256Hex } from '../hash';
 
@@ -9,6 +9,7 @@ export default function Library({ onOpenBook, onLogout }) {
   const [author, setAuthor] = useState('');
   const [status, setStatus] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
   async function loadBooks() {
     try {
@@ -23,6 +24,25 @@ export default function Library({ onOpenBook, onLogout }) {
     loadBooks();
   }, []);
 
+  async function handleDelete(book) {
+    if (!window.confirm(`Delete "${book.title}" from your library?`)) {
+      return;
+    }
+
+    setDeletingId(book._id);
+    setStatus(`Deleting "${book.title}"...`);
+
+    try {
+      await apiFetch(`/api/books/${book._id}`, { method: 'DELETE' });
+      setBooks((prev) => prev.filter((item) => item._id !== book._id));
+      setStatus('Book deleted.');
+    } catch (err) {
+      setStatus(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -35,39 +55,40 @@ export default function Library({ onOpenBook, onLogout }) {
       const contentHash = await sha256Hex(buffer);
 
       const fallbackTitle = file.name.replace(/\.epub$/i, '');
-      const initRes = await apiFetch('/api/books/init-upload', {
+      const resolvedTitle = title.trim() || fallbackTitle;
+      const resolvedAuthor = author.trim() || 'Unknown';
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('contentHash', contentHash);
+      formData.append('title', resolvedTitle);
+      formData.append('author', resolvedAuthor);
+
+      setStatus('Uploading EPUB...');
+
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000';
+      const token = typeof getToken === 'function' ? getToken() : null;
+      const res = await fetch(`${baseUrl}/api/books/upload`, {
         method: 'POST',
-        body: JSON.stringify({
-          contentHash,
-          title: title.trim() || fallbackTitle,
-          author: author.trim() || 'Unknown',
-          fileSizeBytes: buffer.byteLength,
-          seriesId: null,
-          volumeNumber: null,
-        }),
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
       });
 
-      const bookId = initRes.book._id;
-
-      if (initRes.deduplicated) {
-        await setCachedEpub(bookId, buffer);
-        setStatus('Book already exists in your library (deduplicated).');
-      } else {
-        setStatus('Uploading to Backblaze B2...');
-        const uploadRes = await fetch(initRes.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/epub+zip' },
-          body: buffer,
-        });
-
-        if (!uploadRes.ok) {
-          throw new Error(`B2 upload failed (${uploadRes.status}). Check bucket CORS rules if blocked.`);
-        }
-
-        await apiFetch(`/api/books/${bookId}/complete-upload`, { method: 'POST' });
-        await setCachedEpub(bookId, buffer);
-        setStatus('Upload complete!');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `Upload failed (${res.status}).`);
       }
+
+      const bookId = data.book?._id;
+      if (bookId) {
+        await setCachedEpub(bookId, buffer);
+      }
+
+      setStatus(
+        data.deduplicated
+          ? 'Book already exists in your library (deduplicated).'
+          : 'Upload complete!',
+      );
 
       setTitle('');
       setAuthor('');
@@ -118,32 +139,44 @@ export default function Library({ onOpenBook, onLogout }) {
         <p>No books yet.</p>
       ) : (
         <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 10 }}>
-          {books.map((book) => (
-            <li
-              key={book._id}
-              style={{
-                border: '1px solid #ddd',
-                borderRadius: 8,
-                padding: 12,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <div>
-                <strong>{book.title}</strong>
-                <div style={{ fontSize: 13, color: '#555' }}>
-                  {book.author} · {book.uploadStatus}
-                </div>
-              </div>
-              <button
-                disabled={book.uploadStatus !== 'ready'}
-                onClick={() => onOpenBook(book)}
+          {books.map((book) => {
+            const isDeleting = deletingId === book._id;
+            return (
+              <li
+                key={book._id}
+                style={{
+                  border: '1px solid #ddd',
+                  borderRadius: 8,
+                  padding: 12,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                }}
               >
-                Read
-              </button>
-            </li>
-          ))}
+                <div style={{ minWidth: 0 }}>
+                  <strong>{book.title}</strong>
+                  <div style={{ fontSize: 13, color: '#555' }}>
+                    {book.author} · {book.uploadStatus}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                  <button
+                    disabled={book.uploadStatus !== 'ready' || isDeleting}
+                    onClick={() => onOpenBook(book)}
+                  >
+                    Read
+                  </button>
+                  <button
+                    disabled={isDeleting || uploading}
+                    onClick={() => handleDelete(book)}
+                  >
+                    {isDeleting ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
