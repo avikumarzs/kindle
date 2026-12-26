@@ -11,6 +11,10 @@ const upload = multer({
   limits: { fileSize: 200 * 1024 * 1024 }, // 200 MB
 });
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function handleBookError(error, response, next) {
   if (error.name === 'ValidationError' || error.name === 'CastError') {
     return response.status(400).json({ error: error.message });
@@ -32,6 +36,41 @@ function getStorageDriverOrRespond(getStorageDriver, response) {
 function isMissingObjectError(error) {
   const code = error?.name || error?.Code || error?.code;
   return code === 'NoSuchKey' || code === 'NotFound' || error?.$metadata?.httpStatusCode === 404;
+}
+
+async function resolveSeriesId(userId, { seriesId, seriesName }) {
+  if (seriesName !== undefined) {
+    const trimmed = typeof seriesName === 'string' ? seriesName.trim() : '';
+    if (!trimmed) {
+      return { seriesId: null };
+    }
+
+    let series = await Series.findOne({
+      userId,
+      name: new RegExp(`^${escapeRegex(trimmed)}$`, 'i'),
+    });
+
+    if (!series) {
+      series = await Series.create({ userId, name: trimmed });
+    }
+
+    return { seriesId: series._id };
+  }
+
+  if (seriesId === null || seriesId === '') {
+    return { seriesId: null };
+  }
+
+  if (!mongoose.isValidObjectId(seriesId)) {
+    return { error: { status: 400, message: 'seriesId must be a valid ID.' } };
+  }
+
+  const seriesExists = await Series.exists({ _id: seriesId, userId });
+  if (!seriesExists) {
+    return { error: { status: 404, message: 'Series not found.' } };
+  }
+
+  return { seriesId };
 }
 
 async function findOrCreatePendingBook(userId, contentHash, fields) {
@@ -93,6 +132,7 @@ export default function createBooksRouter({ getStorageDriver }) {
       title,
       author,
       seriesId: submittedSeriesId,
+      seriesName: submittedSeriesName,
       volumeNumber: submittedVolumeNumber,
     } = request.body ?? {};
 
@@ -123,16 +163,16 @@ export default function createBooksRouter({ getStorageDriver }) {
         ? author.trim()
         : 'Unknown';
 
-      const seriesId = submittedSeriesId || null;
-      if (seriesId !== null) {
-        if (!mongoose.isValidObjectId(seriesId)) {
-          return response.status(400).json({ error: 'seriesId must be a valid ID.' });
+      let seriesId = null;
+      if (submittedSeriesName !== undefined || (submittedSeriesId !== undefined && submittedSeriesId !== '')) {
+        const resolved = await resolveSeriesId(request.userId, {
+          seriesId: submittedSeriesId,
+          seriesName: submittedSeriesName,
+        });
+        if (resolved.error) {
+          return response.status(resolved.error.status).json({ error: resolved.error.message });
         }
-
-        const seriesExists = await Series.exists({ _id: seriesId, userId: request.userId });
-        if (!seriesExists) {
-          return response.status(404).json({ error: 'Series not found.' });
-        }
+        seriesId = resolved.seriesId;
       }
 
       const parsedVolume = submittedVolumeNumber !== undefined && submittedVolumeNumber !== ''
@@ -238,13 +278,9 @@ export default function createBooksRouter({ getStorageDriver }) {
 
       const seriesId = submittedSeriesId ?? null;
       if (seriesId !== null) {
-        if (!mongoose.isValidObjectId(seriesId)) {
-          return response.status(400).json({ error: 'seriesId must be a valid ID.' });
-        }
-
-        const seriesExists = await Series.exists({ _id: seriesId, userId: request.userId });
-        if (!seriesExists) {
-          return response.status(404).json({ error: 'Series not found.' });
+        const resolved = await resolveSeriesId(request.userId, { seriesId });
+        if (resolved.error) {
+          return response.status(resolved.error.status).json({ error: resolved.error.message });
         }
       }
 
@@ -284,6 +320,65 @@ export default function createBooksRouter({ getStorageDriver }) {
       const book = await Book.findOneAndUpdate(
         { _id: request.params.id, userId: request.userId },
         { $set: { uploadStatus: 'ready' } },
+        { new: true, runValidators: true },
+      );
+
+      if (!book) {
+        return response.status(404).json({ error: 'Book not found.' });
+      }
+
+      return response.json({ book });
+    } catch (error) {
+      return handleBookError(error, response, next);
+    }
+  });
+
+  router.patch('/:id', async (request, response, next) => {
+    if (!mongoose.isValidObjectId(request.params.id)) {
+      return response.status(400).json({ error: 'Invalid book ID.' });
+    }
+
+    const { title, author, seriesId, seriesName, volumeNumber } = request.body ?? {};
+    const updates = {};
+
+    try {
+      if (title !== undefined) {
+        if (typeof title !== 'string' || !title.trim()) {
+          return response.status(400).json({ error: 'title must be a non-empty string.' });
+        }
+        updates.title = title.trim();
+      }
+
+      if (author !== undefined) {
+        if (typeof author !== 'string' || !author.trim()) {
+          return response.status(400).json({ error: 'author must be a non-empty string.' });
+        }
+        updates.author = author.trim();
+      }
+
+      if (seriesName !== undefined || seriesId !== undefined) {
+        const resolved = await resolveSeriesId(request.userId, { seriesId, seriesName });
+        if (resolved.error) {
+          return response.status(resolved.error.status).json({ error: resolved.error.message });
+        }
+        updates.seriesId = resolved.seriesId;
+      }
+
+      if (volumeNumber !== undefined) {
+        if (volumeNumber === null || volumeNumber === '') {
+          updates.volumeNumber = null;
+        } else {
+          const parsed = Number(volumeNumber);
+          if (!Number.isFinite(parsed)) {
+            return response.status(400).json({ error: 'volumeNumber must be a valid number.' });
+          }
+          updates.volumeNumber = parsed;
+        }
+      }
+
+      const book = await Book.findOneAndUpdate(
+        { _id: request.params.id, userId: request.userId },
+        { $set: updates },
         { new: true, runValidators: true },
       );
 

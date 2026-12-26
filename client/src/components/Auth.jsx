@@ -37,47 +37,77 @@ export default function Auth({ onAuth }) {
   }
 
   return (
-    <div style={{ maxWidth: 360, margin: '80px auto', fontFamily: 'sans-serif' }}>
-      <h2>FolioFlip</h2>
-      <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 10 }}>
-        {mode === 'register' && (
-          <input
-            type="text"
-            placeholder="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-        )}
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {error && <p style={{ color: 'crimson', margin: 0 }}>{error}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Register'}
-        </button>
-      </form>
-      <button
-        type="button"
-        onClick={() => {
-          setError('');
-          setMode(mode === 'login' ? 'register' : 'login');
-        }}
-        style={{ marginTop: 12 }}
-      >
-        {mode === 'login' ? 'Need an account? Register' : 'Have an account? Log In'}
-      </button>
+    <div className="ff-auth-shell">
+      <div className="ff-auth-card">
+        <div className="ff-brand">
+          <img src="/icon.svg" alt="FolioFlip" className="ff-brand-icon" />
+          <h1 className="ff-auth-title">FolioFlip</h1>
+        </div>
+        <p className="ff-auth-subtitle">
+          {mode === 'login'
+            ? 'Sign in to continue reading your library.'
+            : 'Create an account to sync your EPUB library.'}
+        </p>
+
+        <form onSubmit={handleSubmit} className="ff-form">
+          {mode === 'register' && (
+            <label className="ff-label">
+              Name
+              <input
+                className="ff-input"
+                type="text"
+                placeholder="Your name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </label>
+          )}
+
+          <label className="ff-label">
+            Email
+            <input
+              className="ff-input"
+              type="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+
+          <label className="ff-label">
+            Password
+            <input
+              className="ff-input"
+              type="password"
+              placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+
+          {error && <div className="ff-alert ff-alert-error">{error}</div>}
+
+          <button className="ff-btn ff-btn-primary" type="submit" disabled={loading}>
+            {loading ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}
+          </button>
+        </form>
+
+        <div className="ff-auth-footer">
+          <button
+            className="ff-btn ff-btn-ghost"
+            type="button"
+            onClick={() => {
+              setError('');
+              setMode(mode === 'login' ? 'register' : 'login');
+            }}
+          >
+            {mode === 'login' ? 'Need an account? Register' : 'Already have an account? Log In'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
